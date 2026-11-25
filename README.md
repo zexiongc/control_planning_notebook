@@ -3,6 +3,8 @@
 Hands-on simulation tutorials for feedback control.
 Algorithms live in `src/control_planning/`; runnable demos live in `tutorials/`.
 
+> **WIP** — keep adding new controllers.
+
 <p align="center">
   <img src="docs/images/readme_cartpole_lqr.gif" width="32%" alt="Cart-pole LQR" />
   <img src="docs/images/readme_double_cartpole.gif" width="32%" alt="Double cart-pole iLQR" />
