@@ -20,15 +20,6 @@ venv/
 MUJOCO_LOG.TXT
 **/MUJOCO_LOG.TXT
 
-# Heavy / downloaded third-party MuJoCo assets
-models/menagerie/
-models/downloaded/
-models/third_party/**
-
-# Keep the third-party folder docs
-!models/third_party/
-!models/third_party/README.md
-
 # Generated media (keep committed PNGs / README GIFs under docs/images/)
 docs/images/generated/
 *.mp4

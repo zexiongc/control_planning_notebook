@@ -5,7 +5,7 @@ build-backend = "setuptools.build_meta"
 [project]
 name = "control-planning-notebooks"
 version = "0.1.0"
-description = "Hands-on simulation tutorials for feedback control and motion planning"
+description = "Hands-on simulation tutorials for feedback control"
 readme = "README.md"
 requires-python = ">=3.10"
 license = { text = "MIT" }

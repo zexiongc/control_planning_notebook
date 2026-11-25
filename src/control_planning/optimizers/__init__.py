@@ -1,6 +1,5 @@
-"""Trajectory optimization: iLQR and MPPI."""
+"""Trajectory optimization: iLQR."""
 
 from .ilqr import ILQR, ILQRResult
-from .mppi import MPPI, MPPIResult
 
-__all__ = ["ILQR", "ILQRResult", "MPPI", "MPPIResult"]
+__all__ = ["ILQR", "ILQRResult"]

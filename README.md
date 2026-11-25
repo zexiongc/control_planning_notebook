@@ -1,6 +1,6 @@
 # Control & Motion Planning Tutorials
 
-Hands-on simulation tutorials for feedback control and motion planning.
+Hands-on simulation tutorials for feedback control.
 Algorithms live in `src/control_planning/`; runnable demos live in `tutorials/`.
 
 <p align="center">
@@ -24,15 +24,7 @@ pip install -r requirements.txt
 pip install -e .
 ```
 
-Optional Franka Panda assets (for `planning.py arm`):
-
-```bash
-python scripts/download_models.py
-```
-
 ## Tutorials
-
-### Standalone (Matplotlib animation — plain `python`)
 
 | Script | Topic |
 |--------|--------|
@@ -48,37 +40,13 @@ python tutorials/unicycle_figure8.py compare
 python tutorials/double_cartpole_ilqr.py
 ```
 
-### Unified MuJoCo entries (native viewer — `mjpython` on macOS)
-
-| Script | Methods |
-|--------|---------|
-| [`tutorials/control.py`](tutorials/control.py) | `lqr`, `ilqr`, `mppi`, `quadrotor`, `spacecraft` |
-| [`tutorials/planning.py`](tutorials/planning.py) | `bfs`, `dijkstra`, `astar`, `rrt`, `rrt_connect`, `arm` |
-
-```bash
-mjpython tutorials/control.py lqr
-mjpython tutorials/planning.py astar
-# headless (no viewer; still writes plots):
-python tutorials/control.py lqr --headless
-python tutorials/planning.py rrt --headless
-```
-
-### MuJoCo planning overlay colors
-
-- **dark** — obstacles
-- **light blue** — explored / RRT tree A
-- **orange** — RRT-Connect tree B
-- **green** — final path
-- **blue body** — live robot configuration
-
 ## Layout
 
 ```
 tutorials/                 # runnable demos
-src/control_planning/      # plants, controllers, planners, optimizers
+src/control_planning/      # plants, controllers, optimizers
 models/simple/             # first-party MJCF
-models/third_party/        # download instructions (assets gitignored)
-scripts/                   # download_models.py, run_all_tutorials.py
+scripts/                   # make_readme_gifs.py
 docs/images/               # saved figures + README GIFs
 docs/notes/                # short write-ups
 ```
@@ -92,13 +60,6 @@ Regenerate README cover GIFs:
 python scripts/make_readme_gifs.py
 ```
 
-Smoke-test everything headless:
-
-```bash
-python scripts/run_all_tutorials.py
-```
-
 ## License
 
-MIT for this repository’s code and first-party models. Third-party assets keep
-upstream licenses.
+MIT for this repository’s code and first-party models.
