@@ -32,12 +32,12 @@ python scripts/download_models.py
 
 ## Tutorials
 
-### Standalone (Matplotlib / MuJoCo Renderer — plain `python`)
+### Standalone (Matplotlib animation — plain `python`)
 
 | Script | Topic |
 |--------|--------|
-| [`tutorials/altitude_control_pid.py`](tutorials/altitude_control_pid.py) | Altitude P → PD → PID |
-| [`tutorials/cartpole_lqr.py`](tutorials/cartpole_lqr.py) | Cart-pole upright LQR (MuJoCo) |
+| [`tutorials/altitude_control_pid.py`](tutorials/altitude_control_pid.py) | Altitude P → PD → PID (MuJoCo render) |
+| [`tutorials/cartpole_lqr.py`](tutorials/cartpole_lqr.py) | Cart-pole upright LQR (MuJoCo plant, Matplotlib stick figure) |
 | [`tutorials/unicycle_figure8.py`](tutorials/unicycle_figure8.py) | Figure-8 tracking: MPC / LQR / compare |
 | [`tutorials/double_cartpole_ilqr.py`](tutorials/double_cartpole_ilqr.py) | Double cart-pole iLQR swing-up + LQR hold |
 
