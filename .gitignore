@@ -29,7 +29,8 @@ models/third_party/**
 !models/third_party/
 !models/third_party/README.md
 
-# Generated media (keep committed PNGs under docs/images/)
+# Generated media (keep committed PNGs / README GIFs under docs/images/)
 docs/images/generated/
 *.mp4
 *.gif
+!docs/images/*.gif

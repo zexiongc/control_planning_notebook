@@ -3,6 +3,16 @@
 Hands-on simulation tutorials for feedback control and motion planning.
 Algorithms live in `src/control_planning/`; runnable demos live in `tutorials/`.
 
+<p align="center">
+  <img src="docs/images/readme_cartpole_lqr.gif" width="32%" alt="Cart-pole LQR" />
+  <img src="docs/images/readme_double_cartpole.gif" width="32%" alt="Double cart-pole iLQR" />
+  <img src="docs/images/readme_unicycle_compare.gif" width="32%" alt="Figure-8 MPC vs LQR" />
+</p>
+
+<p align="center">
+  <sub>Cart-pole LQR · Double cart-pole iLQR → LQR · Figure-8 car (MPC vs LQR)</sub>
+</p>
+
 ## Setup
 
 Requires **Python ≥ 3.10** (3.12 recommended).
@@ -69,12 +79,18 @@ src/control_planning/      # plants, controllers, planners, optimizers
 models/simple/             # first-party MJCF
 models/third_party/        # download instructions (assets gitignored)
 scripts/                   # download_models.py, run_all_tutorials.py
-docs/images/               # saved figures
+docs/images/               # saved figures + README GIFs
 docs/notes/                # short write-ups
 ```
 
 Models: [`models/MODELS.md`](models/MODELS.md).  
 Note on LQR vs MPC figure-8: [`docs/notes/lqr_vs_mpc_figure8.md`](docs/notes/lqr_vs_mpc_figure8.md).
+
+Regenerate README cover GIFs:
+
+```bash
+python scripts/make_readme_gifs.py
+```
 
 Smoke-test everything headless:
 
