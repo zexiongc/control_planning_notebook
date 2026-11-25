@@ -1,0 +1,35 @@
+# Python
+__pycache__/
+*.py[cod]
+*.egg-info/
+.eggs/
+dist/
+build/
+.venv/
+venv/
+.env
+.ipynb_checkpoints/
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+.jupyter/
+
+# Local / OS
+.DS_Store
+.mplconfig/
+MUJOCO_LOG.TXT
+**/MUJOCO_LOG.TXT
+
+# Heavy / downloaded third-party MuJoCo assets
+models/menagerie/
+models/downloaded/
+models/third_party/**
+
+# Keep the third-party folder docs
+!models/third_party/
+!models/third_party/README.md
+
+# Generated media (keep committed PNGs under docs/images/)
+docs/images/generated/
+*.mp4
+*.gif

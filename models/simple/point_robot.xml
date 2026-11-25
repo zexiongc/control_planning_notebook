@@ -1,0 +1,18 @@
+<!-- Planar point robot for visualizing 2-D planning paths (kinematic playback). -->
+<mujoco model="point_robot">
+  <compiler angle="radian"/>
+  <option timestep="0.05" gravity="0 0 -9.81"/>
+  <worldbody>
+    <geom name="floor" type="plane" size="6 6 0.1" rgba="0.92 0.92 0.9 1"/>
+    <!-- obstacles matching the Chapter 03 grid (resolution 0.5 m) -->
+    <geom name="obs1" type="box" pos="4.25 5.0 0.25" size="0.25 2.5 0.25" rgba="0.3 0.3 0.3 1"/>
+    <geom name="obs2" type="box" pos="5.75 2.75 0.25" size="1.75 0.25 0.25" rgba="0.3 0.3 0.3 1"/>
+    <geom name="obs3" type="box" pos="3.0 7.25 0.25" size="1.5 0.25 0.25" rgba="0.3 0.3 0.3 1"/>
+    <geom name="obs4" type="box" pos="7.25 7.0 0.25" size="0.25 2.0 0.25" rgba="0.3 0.3 0.3 1"/>
+    <body name="robot" pos="0.25 0.25 0.1">
+      <joint name="tx" type="slide" axis="1 0 0" limited="true" range="-1 12"/>
+      <joint name="ty" type="slide" axis="0 1 0" limited="true" range="-1 12"/>
+      <geom name="disk" type="cylinder" size="0.15 0.05" rgba="0.1 0.5 0.9 1" mass="0.5"/>
+    </body>
+  </worldbody>
+</mujoco>

@@ -1,0 +1,19 @@
+<!-- 1-D slider: free mass on a rail. State qpos[0]=position (m), ctrl[0]=force (N). -->
+<mujoco model="slider1d">
+  <compiler angle="radian" coordinate="local"/>
+  <option timestep="0.02" gravity="0 0 -9.81"/>
+  <default>
+    <geom rgba="0.2 0.5 0.8 1" contype="0" conaffinity="0"/>
+  </default>
+  <worldbody>
+    <geom name="rail" type="capsule" fromto="-2 0 0.05  2 0 0.05" size="0.02" rgba="0.4 0.4 0.4 1"/>
+    <body name="slider" pos="0 0 0.05">
+      <joint name="slide" type="slide" axis="1 0 0" damping="0.1"/>
+      <geom name="mass" type="box" size="0.08 0.06 0.05" mass="1.0"/>
+      <site name="force" pos="0 0 0" size="0.01"/>
+    </body>
+  </worldbody>
+  <actuator>
+    <motor name="force" joint="slide" gear="1" ctrllimited="true" ctrlrange="-20 20"/>
+  </actuator>
+</mujoco>
