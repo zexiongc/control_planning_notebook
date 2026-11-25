@@ -1,17 +1,17 @@
 #!/usr/bin/env python3
-"""Cart-pole upright balancing with discrete LQR (MuJoCo plant + Matplotlib stick figure).
+"""Cart-pole upright balancing with discrete LQR (Matplotlib stick figure).
 
 Usage
 -----
   python tutorials/cartpole_lqr.py
   python tutorials/cartpole_lqr.py --headless
 
-Linearize the MuJoCo plant about the upright equilibrium
+Linearize the NumPy plant about the upright equilibrium
 ``[cart_x, pole_angle, cart_v, pole_ω] = 0`` via finite differences, design
-discrete LQR ``u = -K x``, then close the loop with ``mj_step``.
+discrete LQR ``u = -K x``, then close the loop.
 
 Realtime Matplotlib animation: stick-figure cart-pole + pole-angle plot
-(θ_ref = 0 upright). Plain ``python``, not mjpython.
+(θ_ref = 0 upright).
 """
 
 from __future__ import annotations
@@ -24,27 +24,16 @@ from pathlib import Path
 REPO = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(REPO / "src"))
 
-import mujoco
 import numpy as np
 
 from control_planning.controllers.lqr import discrete_lqr
-from control_planning.systems.linearize_mujoco import discrete_linearize
-from control_planning.systems.mujoco_sim import MujocoSim
-from control_planning.utils.paths import SIMPLE_MODELS_DIR, ensure_repo_on_path
+from control_planning.systems.cartpole import CartPole
+from control_planning.utils.paths import ensure_repo_on_path
 from control_planning.utils.seed import set_seed
 
 ensure_repo_on_path()
 FIG_DIR = REPO / "docs" / "images"
 FIG_DIR.mkdir(parents=True, exist_ok=True)
-
-POLE_LENGTH = 1.0  # matches models/simple/cartpole.xml capsule fromto
-
-
-def _tip(x: float, theta: float, length: float = POLE_LENGTH) -> tuple[np.ndarray, np.ndarray]:
-    """Cart hinge and pole tip in the side-view (x, z) plane; θ=0 upright."""
-    cart = np.array([x, 0.0])
-    tip = cart + np.array([length * np.sin(theta), length * np.cos(theta)])
-    return cart, tip
 
 
 def run_cartpole_lqr(headless: bool) -> None:
@@ -69,23 +58,19 @@ def run_cartpole_lqr(headless: bool) -> None:
     import matplotlib.pyplot as plt
     from matplotlib.patches import FancyBboxPatch
 
-    sim = MujocoSim(SIMPLE_MODELS_DIR / "cartpole.xml")
-    model, data = sim.model, sim.data
-    dt = sim.dt
-
-    # Discrete linearization about upright equilibrium, then LQR.
-    Ad, Bd = discrete_linearize(model, data, np.zeros(2), np.zeros(2), np.zeros(1))
-    Q = np.diag([1.0, 25.0, 0.5, 1.0])  # weight pole angle heavily
+    plant = CartPole()
+    dt = plant.dt
+    Ad, Bd = plant.discrete_linearize()
+    Q = np.diag([1.0, 25.0, 0.5, 1.0])
     R = np.array([[0.05]])
     K, _ = discrete_lqr(Ad, Bd, Q, R)
     print("LQR K:", np.asarray(K).ravel())
 
     theta_ref = 0.0
-    x0_cart = 0.0
     theta0 = 0.15
-    u_min, u_max = float(model.actuator_ctrlrange[0, 0]), float(model.actuator_ctrlrange[0, 1])
     horizon = 6.0
     n_steps = int(round(horizon / dt))
+    state = np.array([0.0, theta0, 0.0, 0.0])
 
     fig = plt.figure(figsize=(10.0, 6.4), layout="constrained")
     gs = fig.add_gridspec(2, 1, height_ratios=[1.4, 1.0], hspace=0.28)
@@ -93,14 +78,15 @@ def run_cartpole_lqr(headless: bool) -> None:
     ax_ang = fig.add_subplot(gs[1, 0])
     fig.suptitle(f"Cart-pole discrete LQR  (θ_ref={theta_ref}, tip θ0={theta0} rad)")
 
+    L = plant.length
     ax_scene.set_xlim(-1.8, 1.8)
-    ax_scene.set_ylim(-0.35, POLE_LENGTH + 0.35)
+    ax_scene.set_ylim(-0.35, L + 0.35)
     ax_scene.set_aspect("equal")
     ax_scene.set_xlabel("x (m)")
     ax_scene.set_ylabel("z (m)")
     ax_scene.axhline(0.0, color="0.55", lw=1.0, zorder=0)
     ax_scene.grid(True, alpha=0.25)
-    ax_scene.plot([0.0, 0.0], [0.0, POLE_LENGTH], "k--", lw=1.2, alpha=0.35, label="upright")
+    ax_scene.plot([0.0, 0.0], [0.0, L], "k--", lw=1.2, alpha=0.35, label="upright")
 
     cart_w, cart_h = 0.28, 0.12
     cart_patch = FancyBboxPatch(
@@ -140,14 +126,9 @@ def run_cartpole_lqr(headless: bool) -> None:
     th_hist: list[float] = [theta0]
     ref_hist: list[float] = [theta_ref]
 
-    def control(x: np.ndarray) -> float:
-        u = float((-K @ x).ravel()[0])
-        return float(np.clip(u, u_min, u_max))
-
     def redraw() -> None:
-        x = float(data.qpos[0])
-        theta = float(data.qpos[1])
-        cart, tip = _tip(x, theta)
+        x, theta = float(state[0]), float(state[1])
+        cart, tip = plant.tip_positions(x, theta)
         cart_patch.set_x(cart[0] - cart_w / 2)
         rod_ln.set_data([cart[0], tip[0]], [cart[1], tip[1]])
         tip_sc.set_data([tip[0]], [tip[1]])
@@ -161,20 +142,14 @@ def run_cartpole_lqr(headless: bool) -> None:
             fig.canvas.flush_events()
             plt.pause(0.001)
 
-    mujoco.mj_resetData(model, data)
-    data.qpos[:] = np.array([x0_cart, theta0])
-    data.qvel[:] = 0.0
-    mujoco.mj_forward(model, data)
     redraw()
-
-    print("Cart-pole LQR — mj_step plant + Matplotlib stick figure")
+    print("Cart-pole LQR — NumPy plant + Matplotlib stick figure")
     for k in range(n_steps):
         step_start = time.time()
-        x = np.concatenate([data.qpos.copy(), data.qvel.copy()])
-        data.ctrl[:] = control(x)
-        mujoco.mj_step(model, data)
-        t_hist.append(float(data.time))
-        th_hist.append(float(data.qpos[1]))
+        u = float(np.clip((-K @ state).ravel()[0], -plant.u_max, plant.u_max))
+        state = plant.step(state, u)
+        t_hist.append(float((k + 1) * dt))
+        th_hist.append(float(state[1]))
         ref_hist.append(theta_ref)
         if k % 2 == 0 or k == n_steps - 1:
             redraw()

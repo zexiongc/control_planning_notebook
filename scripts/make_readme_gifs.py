@@ -20,19 +20,17 @@ import matplotlib
 
 matplotlib.use("Agg", force=True)
 import matplotlib.pyplot as plt
-import mujoco
 import numpy as np
-from matplotlib.patches import FancyBboxPatch, Polygon
+from matplotlib.patches import Circle, FancyBboxPatch, Polygon
 from PIL import Image
 
 from control_planning.controllers.lqr import discrete_lqr
+from control_planning.systems.altitude import AltitudePlant
+from control_planning.systems.cartpole import CartPole
 from control_planning.systems.diff_drive import DiffDriveKinematics
-from control_planning.systems.linearize_mujoco import discrete_linearize
-from control_planning.systems.mujoco_sim import MujocoSim
-from control_planning.utils.paths import SIMPLE_MODELS_DIR, ensure_repo_on_path
+from control_planning.utils.paths import ensure_repo_on_path
 from control_planning.utils.seed import set_seed
 
-import cartpole_lqr as cpl
 import double_cartpole_ilqr as dcp
 import unicycle_figure8 as uni
 
@@ -69,17 +67,76 @@ def _save_gif(frames: list[Image.Image], path: Path) -> None:
     print(f"saved {path}  ({len(frames)} frames, {mb:.2f} MB)")
 
 
+def gif_altitude_pid() -> None:
+    set_seed(0)
+    plant = AltitudePlant()
+    mass, g, dt = plant.mass, plant.gravity, plant.dt
+    Kp, Ki, Kd = 8.0, 1.0, 4.0
+    z_ref = 1.5
+    z, zd = 0.8, 0.0
+    i_err = 0.0
+    i_max = 1.0
+    n_steps = int(round(6.0 / dt))
+
+    fig, ax = plt.subplots(figsize=(5.2, 3.6))
+    fig.suptitle("Altitude PID", fontsize=12)
+    ax.set_xlim(-1.0, 1.0)
+    ax.set_ylim(0.0, 2.4)
+    ax.set_aspect("equal")
+    ax.axhline(0.0, color="0.55", lw=1.0)
+    ax.axhline(z_ref, color="#c44536", ls="--", lw=1.3, alpha=0.75)
+    ax.grid(True, alpha=0.25)
+    ax.set_xticks([])
+    ax.set_yticks([])
+
+    body_w, body_h = 0.30, 0.06
+    body = FancyBboxPatch(
+        (-body_w / 2, z - body_h / 2),
+        body_w,
+        body_h,
+        boxstyle="round,pad=0.01,rounding_size=0.015",
+        facecolor="#3d5a80",
+        edgecolor="#1b2838",
+        lw=1.4,
+        zorder=3,
+    )
+    ax.add_patch(body)
+    rotor_l = Circle((-0.18, z + 0.04), 0.07, facecolor="0.25", edgecolor="#1b2838", lw=1.0, alpha=0.7, zorder=4)
+    rotor_r = Circle((0.18, z + 0.04), 0.07, facecolor="0.25", edgecolor="#1b2838", lw=1.0, alpha=0.7, zorder=4)
+    ax.add_patch(rotor_l)
+    ax.add_patch(rotor_r)
+
+    frames: list[Image.Image] = []
+
+    def grab() -> None:
+        body.set_y(z - body_h / 2)
+        rotor_l.center = (-0.18, z + 0.04)
+        rotor_r.center = (0.18, z + 0.04)
+        frames.append(_fig_to_pil(fig))
+
+    grab()
+    for k in range(n_steps):
+        e = z_ref - z
+        if abs(e) < 0.35:
+            i_err = float(np.clip(i_err + e * dt, -i_max, i_max))
+        t = float(np.clip(mass * g + Kp * e + Ki * i_err - Kd * zd, 0.0, plant.t_max))
+        z, zd = plant.step(z, zd, t)
+        if k % FRAME_EVERY == 0 or k == n_steps - 1:
+            grab()
+
+    _save_gif(frames, OUT_DIR / "readme_altitude_pid.gif")
+    plt.close(fig)
+
+
 def gif_cartpole() -> None:
     set_seed(0)
-    sim = MujocoSim(SIMPLE_MODELS_DIR / "cartpole.xml")
-    model, data = sim.model, sim.data
-    dt = sim.dt
-    Ad, Bd = discrete_linearize(model, data, np.zeros(2), np.zeros(2), np.zeros(1))
+    plant = CartPole()
+    Ad, Bd = plant.discrete_linearize()
     K, _ = discrete_lqr(Ad, Bd, np.diag([1.0, 25.0, 0.5, 1.0]), np.array([[0.05]]))
-    u_min, u_max = float(model.actuator_ctrlrange[0, 0]), float(model.actuator_ctrlrange[0, 1])
     theta0 = 0.15
-    n_steps = int(round(4.0 / dt))
-    L = cpl.POLE_LENGTH
+    n_steps = int(round(4.0 / plant.dt))
+    state = np.array([0.0, theta0, 0.0, 0.0])
+    L = plant.length
 
     fig, ax = plt.subplots(figsize=(5.2, 3.6))
     fig.suptitle("Cart-pole LQR", fontsize=12)
@@ -107,17 +164,11 @@ def gif_cartpole() -> None:
     (rod_ln,) = ax.plot([], [], "-", color="#c44536", lw=3.2, solid_capstyle="round", zorder=4)
     (tip_sc,) = ax.plot([], [], "o", color="#c44536", ms=6, zorder=5)
 
-    mujoco.mj_resetData(model, data)
-    data.qpos[:] = np.array([0.0, theta0])
-    data.qvel[:] = 0.0
-    mujoco.mj_forward(model, data)
-
     frames: list[Image.Image] = []
 
     def grab() -> None:
-        x = float(data.qpos[0])
-        theta = float(data.qpos[1])
-        cart, tip = cpl._tip(x, theta)
+        x, theta = float(state[0]), float(state[1])
+        cart, tip = plant.tip_positions(x, theta)
         cart_patch.set_x(cart[0] - cart_w / 2)
         rod_ln.set_data([cart[0], tip[0]], [cart[1], tip[1]])
         tip_sc.set_data([tip[0]], [tip[1]])
@@ -127,9 +178,8 @@ def gif_cartpole() -> None:
 
     grab()
     for k in range(n_steps):
-        x = np.concatenate([data.qpos.copy(), data.qvel.copy()])
-        data.ctrl[:] = float(np.clip((-K @ x).ravel()[0], u_min, u_max))
-        mujoco.mj_step(model, data)
+        u = float(np.clip((-K @ state).ravel()[0], -plant.u_max, plant.u_max))
+        state = plant.step(state, u)
         if k % FRAME_EVERY == 0 or k == n_steps - 1:
             grab()
 
@@ -276,6 +326,7 @@ def gif_unicycle_compare() -> None:
 
 def main() -> int:
     print("Rendering README GIFs (animation only)…")
+    gif_altitude_pid()
     gif_cartpole()
     gif_double_cartpole()
     gif_unicycle_compare()

@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Figure-8 tracking with linear MPC and/or discrete LQR (Matplotlib, no MuJoCo).
+"""Figure-8 tracking with linear MPC and/or discrete LQR (Matplotlib).
 
 Usage
 -----

@@ -16,8 +16,6 @@ def _find_repo_root() -> Path:
 
 
 REPO_ROOT = _find_repo_root()
-MODELS_DIR = REPO_ROOT / "models"
-SIMPLE_MODELS_DIR = MODELS_DIR / "simple"
 
 
 def ensure_repo_on_path() -> Path:

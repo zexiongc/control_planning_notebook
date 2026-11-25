@@ -1,11 +1,11 @@
-"""Discrete prediction models and MuJoCo wrappers."""
+"""Discrete prediction models."""
 
+from .altitude import AltitudePlant
+from .cartpole import CartPole
 from .diff_drive import DiffDriveKinematics
-from .linearize_mujoco import discrete_linearize
-from .mujoco_sim import MujocoSim
 
 __all__ = [
+    "AltitudePlant",
+    "CartPole",
     "DiffDriveKinematics",
-    "MujocoSim",
-    "discrete_linearize",
 ]

@@ -17,8 +17,6 @@ venv/
 # Local / OS
 .DS_Store
 .mplconfig/
-MUJOCO_LOG.TXT
-**/MUJOCO_LOG.TXT
 
 # Generated media (keep committed PNGs / README GIFs under docs/images/)
 docs/images/generated/

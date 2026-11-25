@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Planar quadrotor altitude P / PD / PID in MuJoCo + live Matplotlib.
+"""Quadrotor altitude P / PD / PID with Matplotlib stick-figure animation.
 
 Usage
 -----
@@ -8,15 +8,13 @@ Usage
   python tutorials/altitude_control_pid.py pid
   python tutorials/altitude_control_pid.py pid --headless
 
-Equal thrust on both rotors (stay level). Derivative uses measured
-vertical velocity ``zd`` (no setpoint kick):
+1-D plant ``m z̈ = T - m g - b ż``. Derivative uses measured vertical
+velocity ``zd`` (no setpoint kick):
 
     P:   T = m g + Kp e
     PD:  T = m g + Kp e - Kd zd
     PID: T = m g + Kp e + Ki ∫e dt - Kd zd
     where e = z_ref - z
-
-Uses offscreen MuJoCo Renderer + Matplotlib (plain ``python``, not mjpython).
 """
 
 from __future__ import annotations
@@ -29,11 +27,10 @@ from pathlib import Path
 REPO = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(REPO / "src"))
 
-import mujoco
 import numpy as np
 
-from control_planning.systems.mujoco_sim import MujocoSim
-from control_planning.utils.paths import SIMPLE_MODELS_DIR, ensure_repo_on_path
+from control_planning.systems.altitude import AltitudePlant
+from control_planning.utils.paths import ensure_repo_on_path
 from control_planning.utils.seed import set_seed
 
 ensure_repo_on_path()
@@ -64,64 +61,71 @@ def run_altitude(mode: str, headless: bool) -> None:
         else:
             print(f"Matplotlib backend: {chosen}")
     import matplotlib.pyplot as plt
+    from matplotlib.patches import Circle, FancyBboxPatch
 
-    sim = MujocoSim(SIMPLE_MODELS_DIR / "planar_quadrotor.xml")
-    model, data = sim.model, sim.data
-    mass = float(model.body_mass[1])
-    g = abs(float(model.opt.gravity[2]))
-    hover_each = 0.5 * mass * g
+    plant = AltitudePlant()
+    mass, g, dt = plant.mass, plant.gravity, plant.dt
+    hover = plant.hover_thrust
     Kp = 8.0
     Ki = 1.0 if mode == "pid" else 0.0
     Kd = 4.0 if mode in {"pd", "pid"} else 0.0
     z_ref = 1.5
-    z0 = 0.8
-    u_max = float(model.actuator_ctrlrange[0, 1])
+    z = 0.8
+    zd = 0.0
     horizon = 8.0
-    dt = sim.dt
     n_steps = int(round(horizon / dt))
     i_err = 0.0
-    i_max = 1.0  # anti-windup on altitude error integral
+    i_max = 1.0
 
-    renderer = None
-    cam = None
-    try:
-        renderer = mujoco.Renderer(model, height=360, width=640)
-        cam = mujoco.MjvCamera()
-        mujoco.mjv_defaultCamera(cam)
-        cam.lookat[:] = [0.0, 0.0, z_ref]
-        cam.distance = 4.0
-        cam.elevation = -15
-        cam.azimuth = 90
-    except Exception as exc:  # noqa: BLE001
-        print(f"MuJoCo Renderer unavailable ({exc}); altitude plot only.")
-
-    if renderer is not None:
-        fig, (ax_scene, ax_alt) = plt.subplots(
-            2, 1, figsize=(8, 7), gridspec_kw={"height_ratios": [1.2, 1.0]}
-        )
-        ax_scene.set_title("MuJoCo render (red ghost = altitude reference)")
-        ax_scene.axis("off")
-        scene_img = ax_scene.imshow(np.zeros((360, 640, 3), dtype=np.uint8))
-    else:
-        fig, ax_alt = plt.subplots(figsize=(8, 3.5))
-        scene_img = None
+    fig = plt.figure(figsize=(10.0, 6.4), layout="constrained")
+    gs = fig.add_gridspec(2, 1, height_ratios=[1.35, 1.0], hspace=0.28)
+    ax_scene = fig.add_subplot(gs[0, 0])
+    ax_alt = fig.add_subplot(gs[1, 0])
 
     parts = [f"Kp={Kp}"]
     if mode == "pid":
         parts.append(f"Ki={Ki}")
     if mode in {"pd", "pid"}:
         parts.append(f"Kd={Kd}")
-    gain_txt = ", ".join(parts)
-    fig.suptitle(
-        f"Quadrotor altitude {mode.upper()}-control  ({gain_txt}, hover/rotor={hover_each:.2f} N)"
+    fig.suptitle(f"Quadrotor altitude {mode.upper()}-control  ({', '.join(parts)}, hover={hover:.2f} N)")
+
+    ax_scene.set_xlim(-1.2, 1.2)
+    ax_scene.set_ylim(0.0, 2.5)
+    ax_scene.set_aspect("equal")
+    ax_scene.set_xlabel("x (m)")
+    ax_scene.set_ylabel("z (m)")
+    ax_scene.axhline(0.0, color="0.55", lw=1.0, zorder=0)
+    ax_scene.axhline(z_ref, color="#c44536", ls="--", lw=1.4, alpha=0.7, label="z_ref")
+    ax_scene.grid(True, alpha=0.25)
+
+    body_w, body_h = 0.30, 0.06
+    body = FancyBboxPatch(
+        (-body_w / 2, z - body_h / 2),
+        body_w,
+        body_h,
+        boxstyle="round,pad=0.01,rounding_size=0.015",
+        facecolor="#3d5a80",
+        edgecolor="#1b2838",
+        lw=1.4,
+        zorder=3,
     )
+    ax_scene.add_patch(body)
+    rotor_l = Circle((-0.18, z + 0.04), 0.07, facecolor="0.25", edgecolor="#1b2838", lw=1.0, alpha=0.7, zorder=4)
+    rotor_r = Circle((0.18, z + 0.04), 0.07, facecolor="0.25", edgecolor="#1b2838", lw=1.0, alpha=0.7, zorder=4)
+    ax_scene.add_patch(rotor_l)
+    ax_scene.add_patch(rotor_r)
+    time_txt = ax_scene.text(
+        0.02, 0.96, "", transform=ax_scene.transAxes, va="top", fontsize=10, family="monospace"
+    )
+    ax_scene.legend(loc="upper right", framealpha=0.9)
+
     ax_alt.set_xlabel("time (s)")
     ax_alt.set_ylabel("altitude z (m)")
     ax_alt.set_xlim(0.0, horizon)
     ax_alt.set_ylim(0.0, 2.5)
     ax_alt.grid(True, alpha=0.3)
     (ref_ln,) = ax_alt.plot([], [], "k--", lw=1.8, label="z_ref")
-    (z_ln,) = ax_alt.plot([], [], "C0-", lw=2.0, label="z (MuJoCo)")
+    (z_ln,) = ax_alt.plot([], [], color="#3d5a80", lw=2.0, label="z")
     ax_alt.legend(loc="lower right")
 
     if not headless:
@@ -131,41 +135,19 @@ def run_altitude(mode: str, headless: bool) -> None:
         fig.canvas.flush_events()
 
     t_hist: list[float] = [0.0]
-    z_hist: list[float] = [z0]
+    z_hist: list[float] = [z]
     ref_hist: list[float] = [z_ref]
 
-    def thrust(z: float, zd: float, integral: float) -> np.ndarray:
-        e = z_ref - z
-        T = mass * g + Kp * e + Ki * integral - Kd * zd
-        u = float(np.clip(0.5 * T, 0.0, u_max))
-        return np.array([u, u])
-
-    def _add_reference_target(scn: mujoco.MjvScene) -> None:
-        red = np.array([1.0, 0.15, 0.1, 0.75], dtype=np.float32)
-        mat = np.eye(3).flatten()
-
-        def _geom(geom_type, size, pos) -> None:
-            if scn.ngeom >= scn.maxgeom:
-                return
-            mujoco.mjv_initGeom(
-                scn.geoms[scn.ngeom],
-                type=geom_type,
-                size=np.asarray(size, dtype=float),
-                pos=np.asarray(pos, dtype=float),
-                mat=mat,
-                rgba=red,
-            )
-            scn.ngeom += 1
-
-        _geom(mujoco.mjtGeom.mjGEOM_BOX, [0.15, 0.03, 0.02], [0.0, 0.0, z_ref])
-        _geom(mujoco.mjtGeom.mjGEOM_CYLINDER, [0.06, 0.005, 0.0], [-0.15, 0.0, z_ref + 0.02])
-        _geom(mujoco.mjtGeom.mjGEOM_CYLINDER, [0.06, 0.005, 0.0], [0.15, 0.0, z_ref + 0.02])
+    def thrust(zval: float, zdval: float, integral: float) -> float:
+        e = z_ref - zval
+        t = mass * g + Kp * e + Ki * integral - Kd * zdval
+        return float(np.clip(t, 0.0, plant.t_max))
 
     def redraw() -> None:
-        if renderer is not None and scene_img is not None:
-            renderer.update_scene(data, camera=cam)
-            _add_reference_target(renderer.scene)
-            scene_img.set_data(renderer.render())
+        body.set_y(z - body_h / 2)
+        rotor_l.center = (-0.18, z + 0.04)
+        rotor_r.center = (0.18, z + 0.04)
+        time_txt.set_text(f"t={t_hist[-1]:5.2f}s   z={z:.3f} m")
         ref_ln.set_data(t_hist, ref_hist)
         z_ln.set_data(t_hist, z_hist)
         fig.canvas.draw_idle()
@@ -173,25 +155,16 @@ def run_altitude(mode: str, headless: bool) -> None:
             fig.canvas.flush_events()
             plt.pause(0.001)
 
-    mujoco.mj_resetData(model, data)
-    data.qpos[:] = np.array([0.0, z0, 0.0])
-    data.qvel[:] = 0.0
-    mujoco.mj_forward(model, data)
     redraw()
-
-    print(f"MuJoCo altitude {mode.upper()} — mj_step + live Matplotlib (plain python)")
+    print(f"Altitude {mode.upper()} — NumPy plant + Matplotlib")
     for k in range(n_steps):
         step_start = time.time()
-        z = float(data.qpos[1])
-        zd = float(data.qvel[1])
         e = z_ref - z
         if mode == "pid" and abs(e) < 0.35:
-            # Integrate only near setpoint so climb transient does not wind up.
             i_err = float(np.clip(i_err + e * dt, -i_max, i_max))
-        data.ctrl[:] = thrust(z, zd, i_err)
-        mujoco.mj_step(model, data)
-        t_hist.append(float(data.time))
-        z_hist.append(float(data.qpos[1]))
+        z, zd = plant.step(z, zd, thrust(z, zd, i_err))
+        t_hist.append(float((k + 1) * dt))
+        z_hist.append(z)
         ref_hist.append(z_ref)
         if k % 2 == 0 or k == n_steps - 1:
             redraw()
@@ -201,7 +174,6 @@ def run_altitude(mode: str, headless: bool) -> None:
                 time.sleep(dt - elapsed)
 
     out = FIG_DIR / f"altitude_{mode}.png"
-    fig.tight_layout()
     fig.savefig(out, dpi=140, bbox_inches="tight")
     print("saved", out)
     print(f"final z={z_hist[-1]:.3f} m | z_ref={z_ref} | error={z_hist[-1] - z_ref:+.3f} m")
