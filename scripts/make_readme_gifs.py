@@ -31,12 +31,14 @@ from control_planning.systems.diff_drive import DiffDriveKinematics
 from control_planning.utils.paths import ensure_repo_on_path
 from control_planning.utils.seed import set_seed
 
+import cartpole_nmpc as nmpc
 import double_cartpole_ilqr as dcp
 import hovercraft_kinodynamic_rrt as hov
+import plan_track_unicycle as ptu
 import planning_2d as plan
 import unicycle_figure8 as uni
 
-from control_planning.planners import astar, rrt_connect
+from control_planning.planners import astar, rrt_connect, rrt_star
 from control_planning.planners.kinodynamic_rrt import kinodynamic_rrt
 from control_planning.systems.hovercraft import Hovercraft
 
@@ -367,6 +369,221 @@ def gif_planning_astar() -> None:
     plt.close(fig)
 
 
+def gif_cartpole_nmpc() -> None:
+    set_seed(0)
+    plant = CartPole(dt=nmpc.DT, u_max=nmpc.U_MAX)
+    Ad0, Bd0 = plant.discrete_linearize()
+    K, _ = discrete_lqr(Ad0, Bd0, nmpc.Q, nmpc.R)
+    n_steps = int(round(4.0 / nmpc.DT))
+    x_mpc = np.array([0.0, nmpc.THETA0, 0.0, 0.0])
+    x_lqr = x_mpc.copy()
+    u_warm = None
+    L = plant.length
+
+    fig, ax = plt.subplots(figsize=(5.2, 3.6))
+    fig.suptitle("Cart-pole: NMPC vs LQR", fontsize=12)
+    ax.set_xlim(-1.8, 1.8)
+    ax.set_ylim(-0.3, L + 0.3)
+    ax.set_aspect("equal")
+    ax.axhline(0.0, color="0.55", lw=1.0)
+    ax.grid(True, alpha=0.25)
+    ax.plot([0.0, 0.0], [0.0, L], "k--", lw=1.1, alpha=0.35)
+    ax.set_xticks([])
+    ax.set_yticks([])
+
+    cart_w, cart_h = 0.28, 0.12
+    cart_m = FancyBboxPatch(
+        (-cart_w / 2, -cart_h),
+        cart_w,
+        cart_h,
+        boxstyle="round,pad=0.01,rounding_size=0.02",
+        facecolor="#2a6fbb",
+        edgecolor="#0b2a4a",
+        lw=1.3,
+        zorder=3,
+    )
+    cart_l = FancyBboxPatch(
+        (-cart_w / 2, -cart_h),
+        cart_w,
+        cart_h,
+        boxstyle="round,pad=0.01,rounding_size=0.02",
+        facecolor="#d4781c",
+        edgecolor="#5a2a0a",
+        lw=1.3,
+        zorder=3,
+        alpha=0.85,
+    )
+    ax.add_patch(cart_m)
+    ax.add_patch(cart_l)
+    (rod_m,) = ax.plot([], [], "-", color="#2a6fbb", lw=3.0, solid_capstyle="round", zorder=4, label="NMPC")
+    (rod_l,) = ax.plot([], [], "-", color="#d4781c", lw=3.0, solid_capstyle="round", zorder=4, label="LQR")
+    (tip_m,) = ax.plot([], [], "o", color="#2a6fbb", ms=5, zorder=5)
+    (tip_l,) = ax.plot([], [], "o", color="#d4781c", ms=5, zorder=5)
+    ax.legend(loc="upper right", fontsize=8)
+
+    frames: list[Image.Image] = []
+
+    def grab() -> None:
+        cm, tm = plant.tip_positions(float(x_mpc[0]), float(x_mpc[1]))
+        cl, tl = plant.tip_positions(float(x_lqr[0]), float(x_lqr[1]))
+        cart_m.set_x(cm[0] - cart_w / 2)
+        cart_l.set_x(cl[0] - cart_w / 2)
+        rod_m.set_data([cm[0], tm[0]], [cm[1], tm[1]])
+        rod_l.set_data([cl[0], tl[0]], [cl[1], tl[1]])
+        tip_m.set_data([tm[0]], [tm[1]])
+        tip_l.set_data([tl[0]], [tl[1]])
+        cx = float(np.clip(0.5 * (x_mpc[0] + x_lqr[0]), -0.8, 0.8))
+        ax.set_xlim(cx - 1.6, cx + 1.6)
+        frames.append(_fig_to_pil(fig))
+
+    grab()
+    for k in range(n_steps):
+        u_m, u_warm = nmpc._nmpc_step(plant, x_mpc, u_warm)
+        u_l = float(np.clip((-K @ x_lqr).ravel()[0], -nmpc.U_MAX, nmpc.U_MAX))
+        x_mpc = plant.step(x_mpc, u_m)
+        x_lqr = plant.step(x_lqr, u_l)
+        if k % FRAME_EVERY == 0 or k == n_steps - 1:
+            grab()
+
+    _save_gif(frames, OUT_DIR / "readme_cartpole_nmpc.gif")
+    plt.close(fig)
+
+
+def gif_plan_track_unicycle() -> None:
+    set_seed(0)
+    from matplotlib.patches import Polygon, Rectangle
+
+    res, t_ref, X_ref, U_ref = ptu.plan_reference()
+    plant = DiffDriveKinematics(dt=ptu.DT)
+    n_steps = len(t_ref) - 1
+    x0 = X_ref[0].copy()
+    x0[0] -= 0.15
+    x0[1] += 0.12
+    x0[2] = ptu._wrap(float(x0[2]) - 0.35)
+
+    fig, ax = plt.subplots(figsize=(5.2, 3.6))
+    fig.suptitle("Plan→track: A* + unicycle", fontsize=12)
+    ptu._draw_map(ax, Rectangle)
+    ax.plot(res.path_xy[:, 0], res.path_xy[:, 1], "k--", lw=1.3, alpha=0.65, zorder=3)
+    ax.set_xticks([])
+    ax.set_yticks([])
+    ax.set_xlabel("")
+    ax.set_ylabel("")
+    leg = ax.get_legend()
+    if leg is not None:
+        leg.remove()
+
+    modes = ("lqr", "mpc")
+    tracks = {}
+    for mode in modes:
+        st = ptu._STYLE[mode]
+        (ln,) = ax.plot([], [], "-", color=st["color"], lw=2.0, zorder=4, label=st["label"])
+        body = Polygon(
+            ptu._car_polygon(x0[0], x0[1], x0[2]),
+            closed=True,
+            facecolor=st["color"],
+            edgecolor=st["edge"],
+            lw=1.2,
+            zorder=5,
+            alpha=0.95,
+        )
+        nose = Polygon(
+            ptu._nose_polygon(x0[0], x0[1], x0[2]),
+            closed=True,
+            facecolor=st["nose"],
+            edgecolor=st["edge"],
+            lw=1.0,
+            zorder=6,
+        )
+        ax.add_patch(body)
+        ax.add_patch(nose)
+        tracks[mode] = dict(x=x0.copy(), xy=[x0[:2].copy()], ln=ln, body=body, nose=nose)
+    ax.legend(loc="upper right", fontsize=8)
+
+    frames: list[Image.Image] = []
+
+    def grab() -> None:
+        for mode in modes:
+            tr = tracks[mode]
+            xy = np.asarray(tr["xy"])
+            tr["ln"].set_data(xy[:, 0], xy[:, 1])
+            tr["body"].set_xy(ptu._car_polygon(float(tr["x"][0]), float(tr["x"][1]), float(tr["x"][2])))
+            tr["nose"].set_xy(ptu._nose_polygon(float(tr["x"][0]), float(tr["x"][1]), float(tr["x"][2])))
+        frames.append(_fig_to_pil(fig))
+
+    grab()
+    for k in range(n_steps):
+        x_r, u_r = X_ref[k], U_ref[k]
+        Ad, Bd = ptu._unicycle_linearize(float(x_r[2]), float(u_r[0]), ptu.DT)
+        for mode in modes:
+            tr = tracks[mode]
+            tr["x"] = plant.step(tr["x"], ptu._control_step(mode, tr["x"], x_r, u_r, Ad, Bd))
+            tr["xy"].append(tr["x"][:2].copy())
+        if k % FRAME_EVERY == 0 or k == n_steps - 1:
+            grab()
+
+    _save_gif(frames, OUT_DIR / "readme_plan_track_unicycle.gif")
+    plt.close(fig)
+
+
+def gif_planning_rrt_star() -> None:
+    set_seed(0)
+    from matplotlib.patches import Rectangle
+
+    world = plan.make_world()
+
+    fig, ax = plt.subplots(figsize=(5.2, 3.6))
+    fig.suptitle("RRT*", fontsize=12)
+    plan._draw_world(ax, Rectangle)
+    ax.set_xticks([])
+    ax.set_yticks([])
+    ax.set_xlabel("")
+    ax.set_ylabel("")
+    tree_ln = ax.plot([], [], "-", color=plan.COLORS["tree_a"], lw=0.8, alpha=0.85, zorder=3)[0]
+    (path_ln,) = ax.plot([], [], "-", color=plan.COLORS["path"], lw=2.4, zorder=5)
+    leg = ax.get_legend()
+    if leg is not None:
+        leg.remove()
+
+    def edges_to_lines(edges):
+        xs, ys = [], []
+        for a, b in edges:
+            xs.extend([a[0], b[0], np.nan])
+            ys.extend([a[1], b[1], np.nan])
+        return xs, ys
+
+    snapshots: list[tuple] = []
+
+    def on_progress(edges_a, edges_b, path):
+        snapshots.append((list(edges_a), None if path is None else path.copy()))
+
+    result = rrt_star(
+        world,
+        plan.START,
+        plan.GOAL,
+        step=0.22,
+        max_iter=3500,
+        seed=1,
+        on_progress=on_progress,
+        progress_every=8,
+    )
+
+    frames: list[Image.Image] = []
+    stride = max(1, len(snapshots) // 55) if snapshots else 1
+    for ea, path in snapshots[::stride]:
+        xs, ys = edges_to_lines(ea)
+        tree_ln.set_data(xs, ys)
+        if path is not None and len(path):
+            path_ln.set_data(path[:, 0], path[:, 1])
+        frames.append(_fig_to_pil(fig))
+    if result.success:
+        path_ln.set_data(result.path[:, 0], result.path[:, 1])
+        frames.append(_fig_to_pil(fig))
+
+    _save_gif(frames, OUT_DIR / "readme_planning_rrt_star.gif")
+    plt.close(fig)
+
+
 def gif_planning_rrt_connect() -> None:
     set_seed(0)
     from matplotlib.patches import Rectangle
@@ -507,11 +724,14 @@ def main() -> int:
     print("Rendering README GIFs (animation only)…")
     gif_altitude_pid()
     gif_cartpole()
+    gif_cartpole_nmpc()
     gif_double_cartpole()
     gif_unicycle_compare()
     gif_planning_astar()
+    gif_planning_rrt_star()
     gif_planning_rrt_connect()
     gif_hovercraft_kinodynamic_rrt()
+    gif_plan_track_unicycle()
     print("done")
     return 0
 

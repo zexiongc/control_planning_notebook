@@ -1,10 +1,12 @@
 #!/usr/bin/env python3
-"""
+"""2-D motion planning demos (Matplotlib): Dijkstra, A*, RRT, RRT*, RRT-Connect.
+
 Usage
 -----
   python tutorials/planning_2d.py dijkstra
   python tutorials/planning_2d.py astar
   python tutorials/planning_2d.py rrt
+  python tutorials/planning_2d.py rrt_star
   python tutorials/planning_2d.py rrt_connect
   python tutorials/planning_2d.py compare
   python tutorials/planning_2d.py compare --headless
@@ -29,6 +31,7 @@ from control_planning.planners import (
     dijkstra,
     rrt,
     rrt_connect,
+    rrt_star,
 )
 from control_planning.utils.paths import ensure_repo_on_path
 from control_planning.utils.seed import set_seed
@@ -37,7 +40,7 @@ ensure_repo_on_path()
 FIG_DIR = REPO / "docs" / "images"
 FIG_DIR.mkdir(parents=True, exist_ok=True)
 
-METHODS = ("dijkstra", "astar", "rrt", "rrt_connect", "compare")
+METHODS = ("dijkstra", "astar", "rrt", "rrt_star", "rrt_connect", "compare")
 
 # Shared scene.
 XMIN, XMAX = 0.0, 10.0
@@ -179,8 +182,9 @@ def run_grid(method: str, headless: bool) -> None:
 def run_rrt(method: str, headless: bool) -> None:
     plt, Rectangle = _setup_matplotlib(headless)
     world = make_world()
+    titles = {"rrt": "RRT", "rrt_star": "RRT*", "rrt_connect": "RRT-Connect"}
+    title = titles[method]
     bidirectional = method == "rrt_connect"
-    title = "RRT-Connect" if bidirectional else "RRT"
 
     fig, ax = plt.subplots(figsize=(8.5, 6.5))
     fig.suptitle(f"2-D planning — {title}")
@@ -231,15 +235,33 @@ def run_rrt(method: str, headless: bool) -> None:
         if path is not None and len(path):
             path_ln.set_data(path[:, 0], path[:, 1])
         n_b = 0 if eb is None else len(eb)
-        status.set_text(f"edges A={len(ea)}" + (f"  B={n_b}" if bidirectional else "") + ("  done" if path is not None else ""))
+        status.set_text(
+            f"edges A={len(ea)}"
+            + (f"  B={n_b}" if bidirectional else "")
+            + ("  done" if path is not None else "")
+        )
         fig.canvas.draw_idle()
         if not headless:
             fig.canvas.flush_events()
             plt.pause(0.001)
 
-    if bidirectional:
+    if method == "rrt_connect":
         result = rrt_connect(
             world, START, GOAL, step=0.28, max_iter=3000, seed=0, on_progress=on_progress, progress_every=8
+        )
+    elif method == "rrt_star":
+        result = rrt_star(
+            world,
+            START,
+            GOAL,
+            step=0.28,
+            goal_bias=0.1,
+            max_iter=3500,
+            goal_tol=0.35,
+            gamma=2.0,
+            seed=0,
+            on_progress=on_progress,
+            progress_every=25,
         )
     else:
         result = rrt(
@@ -255,7 +277,6 @@ def run_rrt(method: str, headless: bool) -> None:
             progress_every=12,
         )
 
-    # Replay sparsely for headless / finalize.
     if frames_hold:
         stride = max(1, len(frames_hold) // 60)
         for fr in frames_hold[::stride]:
@@ -268,10 +289,11 @@ def run_rrt(method: str, headless: bool) -> None:
         _paint(frames_hold[-1])
     if result.success:
         path_ln.set_data(result.path[:, 0], result.path[:, 1])
+        plen = float(np.sum(np.linalg.norm(np.diff(result.path, axis=0), axis=1)))
         status.set_text(
             f"edges A={len(result.edges_a)}"
             + (f"  B={len(result.edges_b)}" if bidirectional else "")
-            + f"  path pts={len(result.path)}"
+            + f"  path={plen:.2f} m"
         )
         fig.canvas.draw_idle()
 
@@ -292,17 +314,19 @@ def run_compare(headless: bool) -> None:
     plt, Rectangle = _setup_matplotlib(headless)
     world = make_world()
 
-    res_d = dijkstra(world, tuple(START), tuple(GOAL))
     res_a = astar(world, tuple(START), tuple(GOAL))
     res_r = rrt(world, START, GOAL, step=0.28, goal_bias=0.1, max_iter=4000, goal_tol=0.35, seed=0)
+    res_s = rrt_star(
+        world, START, GOAL, step=0.28, goal_bias=0.1, max_iter=3500, goal_tol=0.35, gamma=2.0, seed=0
+    )
     res_c = rrt_connect(world, START, GOAL, step=0.28, max_iter=3000, seed=0)
 
     fig, axes = plt.subplots(2, 2, figsize=(11.5, 8.5), layout="constrained")
-    fig.suptitle("2-D planning compare — Dijkstra · A* · RRT · RRT-Connect")
+    fig.suptitle("2-D planning compare — A* · RRT · RRT* · RRT-Connect")
     panels = [
-        (axes[0, 0], "Dijkstra", res_d.explored_xy, None, None, res_d.path_xy if res_d.success else None),
-        (axes[0, 1], "A*", res_a.explored_xy, None, None, res_a.path_xy if res_a.success else None),
-        (axes[1, 0], "RRT", None, res_r.edges_a, None, res_r.path if res_r.success else None),
+        (axes[0, 0], "A*", res_a.explored_xy, None, None, res_a.path_xy if res_a.success else None),
+        (axes[0, 1], "RRT", None, res_r.edges_a, None, res_r.path if res_r.success else None),
+        (axes[1, 0], "RRT*", None, res_s.edges_a, None, res_s.path if res_s.success else None),
         (axes[1, 1], "RRT-Connect", None, res_c.edges_a, res_c.edges_b, res_c.path if res_c.success else None),
     ]
 
@@ -313,9 +337,14 @@ def run_compare(headless: bool) -> None:
             ys.extend([a[1], b[1], np.nan])
         return xs, ys
 
+    def path_len(path):
+        if path is None or len(path) < 2:
+            return float("nan")
+        return float(np.sum(np.linalg.norm(np.diff(path, axis=0), axis=1)))
+
     for ax, title, explored, ea, eb, path in panels:
         _draw_world(ax, Rectangle)
-        ax.set_title(title)
+        ax.set_title(f"{title}" + (f"  ({path_len(path):.2f} m)" if path is not None else ""))
         if explored is not None and len(explored):
             ax.plot(explored[:, 0], explored[:, 1], ".", color=COLORS["explored"], ms=2.5, alpha=0.7, zorder=3)
         if ea:
@@ -331,8 +360,10 @@ def run_compare(headless: bool) -> None:
     fig.savefig(out, dpi=140, bbox_inches="tight")
     print("saved", out)
     print(
-        f"Dijkstra cost={res_d.cost:.2f}  A* cost={res_a.cost:.2f}  "
-        f"RRT ok={res_r.success}  RRT-Connect ok={res_c.success}"
+        f"A*={path_len(res_a.path_xy if res_a.success else None):.2f}  "
+        f"RRT={path_len(res_r.path if res_r.success else None):.2f}  "
+        f"RRT*={path_len(res_s.path if res_s.success else None):.2f}  "
+        f"RRT-Connect={path_len(res_c.path if res_c.success else None):.2f}"
     )
     if not headless:
         print("Close the figure window to finish.")
@@ -343,7 +374,12 @@ def run_compare(headless: bool) -> None:
 
 def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    parser.add_argument("method", nargs="?", choices=METHODS, help="dijkstra | astar | rrt | rrt_connect | compare")
+    parser.add_argument(
+        "method",
+        nargs="?",
+        choices=METHODS,
+        help="dijkstra | astar | rrt | rrt_star | rrt_connect | compare",
+    )
     parser.add_argument("--headless", action="store_true", help="no live window")
     parser.add_argument("--list", action="store_true")
     args = parser.parse_args()
@@ -351,7 +387,7 @@ def main() -> int:
         print("Available methods:")
         for m in METHODS:
             print(" ", m)
-        print("\nExample: python tutorials/planning_2d.py astar")
+        print("\nExample: python tutorials/planning_2d.py rrt_star")
         if args.list or not sys.stdin.isatty():
             return 0
         choice = input("Method> ").strip().lower()

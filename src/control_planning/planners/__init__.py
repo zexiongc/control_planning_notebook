@@ -4,7 +4,7 @@ from .grid_map import GridMap, RectObstacle
 from .grid_search import GridSearchResult, astar, dijkstra
 from .kinodynamic_rrt import KinodynamicResult, kinodynamic_rrt
 from .maze2d import HOVERCRAFT_MAZE, Maze2D
-from .rrt import PlanResult, rrt, rrt_connect
+from .rrt import PlanResult, rrt, rrt_connect, rrt_star
 
 __all__ = [
     "GridMap",
@@ -19,4 +19,5 @@ __all__ = [
     "kinodynamic_rrt",
     "rrt",
     "rrt_connect",
+    "rrt_star",
 ]
