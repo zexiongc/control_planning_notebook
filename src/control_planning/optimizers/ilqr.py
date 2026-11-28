@@ -47,6 +47,8 @@ class ILQR:
     x_goal: np.ndarray
     angle_idx: tuple[int, ...] = ()
     fx_fu: FxFuFn | None = None
+    # Optional state-only extra cost: returns (c, lx, lxx). Soft obstacles etc.
+    extra_state: Callable[[np.ndarray], tuple[float, np.ndarray, np.ndarray]] | None = None
     max_iter: int = 50
     tol: float = 1e-4
     fd_eps: float = 1e-5
@@ -58,13 +60,20 @@ class ILQR:
             e[i] = (e[i] + np.pi) % (2.0 * np.pi) - np.pi
         return e
 
+    def _extra(self, x: np.ndarray) -> tuple[float, np.ndarray, np.ndarray]:
+        if self.extra_state is None:
+            return 0.0, np.zeros(self.n), np.zeros((self.n, self.n))
+        return self.extra_state(np.asarray(x, dtype=float))
+
     def stage_cost(self, x: np.ndarray, u: np.ndarray, k: int = 0) -> float:
         e = self._error(x)
-        return float(e @ self.Q @ e + u @ self.R @ u)
+        c_ex, _, _ = self._extra(x)
+        return float(e @ self.Q @ e + u @ self.R @ u + c_ex)
 
     def terminal_cost(self, x: np.ndarray) -> float:
         e = self._error(x)
-        return float(e @ self.Qf @ e)
+        c_ex, _, _ = self._extra(x)
+        return float(e @ self.Qf @ e + c_ex)
 
     def _fd_jacobians(self, x: np.ndarray, u: np.ndarray) -> tuple[np.ndarray, np.ndarray]:
         if self.fx_fu is not None:
@@ -101,8 +110,10 @@ class ILQR:
         for _ in range(self.max_iter):
             # Terminal value derivatives
             eN = self._error(xs[-1])
-            Vx = 2.0 * self.Qf @ eN
-            Vxx = 2.0 * self.Qf
+            _, lxN, lxxN = self._extra(xs[-1])
+            Vx = 2.0 * self.Qf @ eN + lxN
+            Vxx = 2.0 * self.Qf + lxxN
+            Vxx = 0.5 * (Vxx + Vxx.T)
 
             k_ff: list[np.ndarray] = [None] * self.N  # type: ignore[list-item]
             K_fb: list[np.ndarray] = [None] * self.N  # type: ignore[list-item]
@@ -110,9 +121,10 @@ class ILQR:
             for k in reversed(range(self.N)):
                 fx, fu = self._fd_jacobians(xs[k], us[k])
                 e = self._error(xs[k])
-                lx = 2.0 * self.Q @ e
+                _, lx_ex, lxx_ex = self._extra(xs[k])
+                lx = 2.0 * self.Q @ e + lx_ex
                 lu = 2.0 * self.R @ us[k]
-                lxx = 2.0 * self.Q
+                lxx = 2.0 * self.Q + lxx_ex
                 luu = 2.0 * self.R
                 lux = np.zeros((self.m, self.n))
 

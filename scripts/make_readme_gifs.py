@@ -37,6 +37,7 @@ import hovercraft_kinodynamic_rrt as hov
 import plan_track_unicycle as ptu
 import planning_2d as plan
 import unicycle_figure8 as uni
+import unicycle_trajopt as uto
 
 from control_planning.planners import astar, rrt_connect, rrt_star
 from control_planning.planners.kinodynamic_rrt import kinodynamic_rrt
@@ -526,6 +527,67 @@ def gif_plan_track_unicycle() -> None:
     plt.close(fig)
 
 
+def gif_unicycle_trajopt() -> None:
+    set_seed(0)
+    from matplotlib.patches import Circle, Polygon
+
+    plant = DiffDriveKinematics(dt=uto.DT)
+    u0 = uto.warm_start(plant)
+    xs_i, _, _ = uto.solve_ilqr(plant, u0)
+    xs_m, _, _ = uto.solve_mppi(plant, u0)
+
+    fig, ax = plt.subplots(figsize=(5.2, 3.6))
+    fig.suptitle("Trajopt: iLQR vs MPPI", fontsize=12)
+    uto._draw_world(ax, Circle)
+    ax.set_xticks([])
+    ax.set_yticks([])
+    ax.set_xlabel("")
+    ax.set_ylabel("")
+    leg = ax.get_legend()
+    if leg is not None:
+        leg.remove()
+
+    cars = {}
+    for mode, xs in (("ilqr", xs_i), ("mppi", xs_m)):
+        st = uto._STYLE[mode]
+        (ln,) = ax.plot([], [], "-", color=st["color"], lw=2.0, zorder=4, label=st["label"])
+        body = Polygon(
+            uto._car_polygon(xs[0, 0], xs[0, 1], xs[0, 2]),
+            closed=True,
+            facecolor=st["color"],
+            edgecolor=st["edge"],
+            lw=1.2,
+            zorder=5,
+            alpha=0.95,
+        )
+        nose = Polygon(
+            uto._nose_polygon(xs[0, 0], xs[0, 1], xs[0, 2]),
+            closed=True,
+            facecolor=st["nose"],
+            edgecolor=st["edge"],
+            lw=1.0,
+            zorder=6,
+        )
+        ax.add_patch(body)
+        ax.add_patch(nose)
+        cars[mode] = dict(xs=xs, ln=ln, body=body, nose=nose)
+    ax.legend(loc="upper left", fontsize=8)
+
+    frames: list[Image.Image] = []
+    max_T = max(len(xs_i), len(xs_m))
+    for k in range(0, max_T, FRAME_EVERY):
+        for mode, car in cars.items():
+            xs = car["xs"]
+            i = min(k, len(xs) - 1)
+            car["ln"].set_data(xs[: i + 1, 0], xs[: i + 1, 1])
+            car["body"].set_xy(uto._car_polygon(float(xs[i, 0]), float(xs[i, 1]), float(xs[i, 2])))
+            car["nose"].set_xy(uto._nose_polygon(float(xs[i, 0]), float(xs[i, 1]), float(xs[i, 2])))
+        frames.append(_fig_to_pil(fig))
+
+    _save_gif(frames, OUT_DIR / "readme_unicycle_trajopt.gif")
+    plt.close(fig)
+
+
 def gif_planning_rrt_star() -> None:
     set_seed(0)
     from matplotlib.patches import Rectangle
@@ -727,6 +789,7 @@ def main() -> int:
     gif_cartpole_nmpc()
     gif_double_cartpole()
     gif_unicycle_compare()
+    gif_unicycle_trajopt()
     gif_planning_astar()
     gif_planning_rrt_star()
     gif_planning_rrt_connect()

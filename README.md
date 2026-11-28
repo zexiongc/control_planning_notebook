@@ -21,11 +21,12 @@ Algorithms live in `src/control_planning/`; runnable demos live in `tutorials/`.
 </p>
 
 <p align="center">
-  <img src="docs/images/readme_plan_track_unicycle.gif" width="42%" alt="Plan→track unicycle" />
+  <img src="docs/images/readme_plan_track_unicycle.gif" width="40%" alt="Plan→track unicycle" />
+  <img src="docs/images/readme_unicycle_trajopt.gif" width="40%" alt="Unicycle iLQR vs MPPI" />
 </p>
 
 <p align="center">
-  <sub>Control: PID · LQR · NMPC · iLQR · Figure-8 &nbsp;|&nbsp; Planning: A* · RRT* · RRT-Connect · Kinodynamic RRT &nbsp;|&nbsp; Plan→track</sub>
+  <sub>Control: PID · LQR · NMPC · iLQR · MPPI · Figure-8 &nbsp;|&nbsp; Planning: A* · RRT* · RRT-Connect · Kinodynamic RRT &nbsp;|&nbsp; Plan→track · Trajopt</sub>
 </p>
 
 ## Setup
@@ -49,6 +50,7 @@ pip install -e .
 | [`tutorials/unicycle_figure8.py`](tutorials/unicycle_figure8.py) | Figure-8 tracking: MPC / LQR / compare |
 | [`tutorials/double_cartpole_ilqr.py`](tutorials/double_cartpole_ilqr.py) | Double cart-pole iLQR swing-up + LQR hold |
 | [`tutorials/plan_track_unicycle.py`](tutorials/plan_track_unicycle.py) | A* plan → unicycle LQR / MPC track |
+| [`tutorials/unicycle_trajopt.py`](tutorials/unicycle_trajopt.py) | Obstacle trajopt: iLQR vs MPPI |
 
 ```bash
 python tutorials/altitude_control_pid.py p    # also: pd, pid
@@ -57,6 +59,7 @@ python tutorials/cartpole_nmpc.py
 python tutorials/unicycle_figure8.py compare
 python tutorials/double_cartpole_ilqr.py
 python tutorials/plan_track_unicycle.py compare
+python tutorials/unicycle_trajopt.py compare
 ```
 
 ## Planning tutorials (2-D)
