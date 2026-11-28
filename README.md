@@ -1,9 +1,9 @@
 # Control & Motion Planning Tutorials
 
-Hands-on simulation tutorials for feedback control.
+Hands-on simulation tutorials for feedback control and motion planning.
 Algorithms live in `src/control_planning/`; runnable demos live in `tutorials/`.
 
-> **WIP** — keep adding new controllers.
+> **WIP** — keep adding new controllers & planners.
 
 <p align="center">
   <img src="docs/images/readme_altitude_pid.gif" width="24%" alt="Altitude PID" />
@@ -13,12 +13,18 @@ Algorithms live in `src/control_planning/`; runnable demos live in `tutorials/`.
 </p>
 
 <p align="center">
-  <sub>Altitude PID · Cart-pole LQR · Double cart-pole iLQR → LQR · Figure-8 car (MPC vs LQR)</sub>
+  <img src="docs/images/readme_planning_astar.gif" width="32%" alt="A*" />
+  <img src="docs/images/readme_planning_rrt_connect.gif" width="32%" alt="RRT-Connect" />
+  <img src="docs/images/readme_hovercraft_kinodynamic_rrt.gif" width="32%" alt="Hovercraft kinodynamic RRT" />
+</p>
+
+<p align="center">
+  <sub>Control: Altitude PID · Cart-pole LQR · Double cart-pole · Figure-8 car &nbsp;|&nbsp; Planning: A* · RRT-Connect · Hovercraft kinodynamic RRT</sub>
 </p>
 
 ## Setup
 
-Requires **Python ≥ 3.10** (3.12 recommended). Pure NumPy / Matplotlib — no MuJoCo.
+Requires **Python ≥ 3.10** (3.12 recommended). Pure NumPy / Matplotlib.
 
 ```bash
 python3.12 -m venv .venv
@@ -27,7 +33,7 @@ pip install -r requirements.txt
 pip install -e .
 ```
 
-## Tutorials
+## Control tutorials
 
 | Script | Topic |
 |--------|--------|
@@ -43,11 +49,29 @@ python tutorials/unicycle_figure8.py compare
 python tutorials/double_cartpole_ilqr.py
 ```
 
+## Planning tutorials (2-D)
+
+| Script | Topic |
+|--------|--------|
+| [`tutorials/planning_2d.py`](tutorials/planning_2d.py) | Dijkstra · A* · RRT · RRT-Connect (+ compare) |
+| [`tutorials/hovercraft_kinodynamic_rrt.py`](tutorials/hovercraft_kinodynamic_rrt.py) | Hovercraft kinodynamic RRT in a maze |
+
+```bash
+python tutorials/planning_2d.py dijkstra
+python tutorials/planning_2d.py astar
+python tutorials/planning_2d.py rrt
+python tutorials/planning_2d.py rrt_connect
+python tutorials/planning_2d.py compare
+python tutorials/hovercraft_kinodynamic_rrt.py
+```
+
+Matplotlib demos on shared / maze maps. Hovercraft grows a kinodynamic RRT (`[x,y,θ,v]` / `[a,ω]`), then animates tree growth and craft playback.
+
 ## Layout
 
 ```
 tutorials/                 # runnable demos
-src/control_planning/      # plants, controllers, optimizers
+src/control_planning/      # plants, controllers, planners, optimizers
 scripts/                   # make_readme_gifs.py
 docs/images/               # saved figures + README GIFs
 docs/notes/                # short write-ups

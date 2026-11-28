@@ -1,6 +1,5 @@
 #!/usr/bin/env python3
-"""Figure-8 tracking with linear MPC and/or discrete LQR (Matplotlib).
-
+"""
 Usage
 -----
   python tutorials/unicycle_figure8.py mpc
@@ -8,13 +7,10 @@ Usage
   python tutorials/unicycle_figure8.py compare
   python tutorials/unicycle_figure8.py compare --headless
 
-Plant: planar unicycle ``[x, y, θ]`` with inputs ``[v, ω]``.
-Both controllers re-linearize about the reference each step (LTV):
 
   LQR:  δu = -K e,   u = clip(u_ref + δu)
   MPC:  finite-horizon QP on e with the same Q, R and explicit u bounds
 
-``θ_ref`` is drawn once (static); measured heading(s) update in realtime.
 """
 
 from __future__ import annotations

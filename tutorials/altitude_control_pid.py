@@ -1,15 +1,11 @@
 #!/usr/bin/env python3
-"""Quadrotor altitude P / PD / PID with Matplotlib stick-figure animation.
-
+"""
 Usage
 -----
   python tutorials/altitude_control_pid.py p
   python tutorials/altitude_control_pid.py pd
   python tutorials/altitude_control_pid.py pid
   python tutorials/altitude_control_pid.py pid --headless
-
-1-D plant ``m z̈ = T - m g - b ż``. Derivative uses measured vertical
-velocity ``zd`` (no setpoint kick):
 
     P:   T = m g + Kp e
     PD:  T = m g + Kp e - Kd zd

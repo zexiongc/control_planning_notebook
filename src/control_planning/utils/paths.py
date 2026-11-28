@@ -11,7 +11,6 @@ def _find_repo_root() -> Path:
     for parent in here.parents:
         if (parent / "pyproject.toml").exists() and (parent / "tutorials").exists():
             return parent
-    # Fallback: src/control_planning/utils -> repo root is parents[3]
     return here.parents[3]
 
 

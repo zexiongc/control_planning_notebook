@@ -1,6 +1,5 @@
 #!/usr/bin/env python3
-"""Double cart-pole swing-up with iLQR + upright LQR hold (Matplotlib).
-
+"""
 Usage
 -----
   python tutorials/double_cartpole_ilqr.py
@@ -9,9 +8,6 @@ Usage
 Plant: cart + two linked poles (point masses at the rod ends). State
 
     [x, θ1, θ2, ẋ, θ̇1, θ̇2]
-
-with absolute angles from *upright* (θ = 0 upright, θ = π hanging).
-Input ``u`` is horizontal force on the cart.
 
 Pipeline
 --------

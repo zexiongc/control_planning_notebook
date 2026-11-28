@@ -1,17 +1,9 @@
 #!/usr/bin/env python3
-"""Cart-pole upright balancing with discrete LQR (Matplotlib stick figure).
-
+"""
 Usage
 -----
   python tutorials/cartpole_lqr.py
   python tutorials/cartpole_lqr.py --headless
-
-Linearize the NumPy plant about the upright equilibrium
-``[cart_x, pole_angle, cart_v, pole_ω] = 0`` via finite differences, design
-discrete LQR ``u = -K x``, then close the loop.
-
-Realtime Matplotlib animation: stick-figure cart-pole + pole-angle plot
-(θ_ref = 0 upright).
 """
 
 from __future__ import annotations

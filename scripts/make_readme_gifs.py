@@ -32,7 +32,13 @@ from control_planning.utils.paths import ensure_repo_on_path
 from control_planning.utils.seed import set_seed
 
 import double_cartpole_ilqr as dcp
+import hovercraft_kinodynamic_rrt as hov
+import planning_2d as plan
 import unicycle_figure8 as uni
+
+from control_planning.planners import astar, rrt_connect
+from control_planning.planners.kinodynamic_rrt import kinodynamic_rrt
+from control_planning.systems.hovercraft import Hovercraft
 
 ensure_repo_on_path()
 OUT_DIR = REPO / "docs" / "images"
@@ -324,12 +330,188 @@ def gif_unicycle_compare() -> None:
     plt.close(fig)
 
 
+def gif_planning_astar() -> None:
+    set_seed(0)
+    from matplotlib.patches import Rectangle
+
+    world = plan.make_world()
+    result = astar(world, tuple(plan.START), tuple(plan.GOAL))
+    explored = result.explored_xy
+
+    fig, ax = plt.subplots(figsize=(5.2, 3.6))
+    fig.suptitle("A*", fontsize=12)
+    plan._draw_world(ax, Rectangle)
+    ax.set_xticks([])
+    ax.set_yticks([])
+    ax.set_xlabel("")
+    ax.set_ylabel("")
+    (explored_sc,) = ax.plot([], [], ".", color=plan.COLORS["explored"], ms=2.5, alpha=0.75, zorder=3)
+    (path_ln,) = ax.plot([], [], "-", color=plan.COLORS["path"], lw=2.4, zorder=5)
+    # Drop legend for compact GIF.
+    leg = ax.get_legend()
+    if leg is not None:
+        leg.remove()
+
+    frames: list[Image.Image] = []
+    n = len(explored)
+    stride = max(1, n // 50)
+    for k in list(range(0, n, stride)) + [n]:
+        pts = explored[:k]
+        if len(pts):
+            explored_sc.set_data(pts[:, 0], pts[:, 1])
+        if k >= n and result.success:
+            path_ln.set_data(result.path_xy[:, 0], result.path_xy[:, 1])
+        frames.append(_fig_to_pil(fig))
+
+    _save_gif(frames, OUT_DIR / "readme_planning_astar.gif")
+    plt.close(fig)
+
+
+def gif_planning_rrt_connect() -> None:
+    set_seed(0)
+    from matplotlib.patches import Rectangle
+
+    world = plan.make_world()
+
+    fig, ax = plt.subplots(figsize=(5.2, 3.6))
+    fig.suptitle("RRT-Connect", fontsize=12)
+    plan._draw_world(ax, Rectangle)
+    ax.set_xticks([])
+    ax.set_yticks([])
+    ax.set_xlabel("")
+    ax.set_ylabel("")
+    tree_a_ln = ax.plot([], [], "-", color=plan.COLORS["tree_a"], lw=0.8, alpha=0.85, zorder=3)[0]
+    tree_b_ln = ax.plot([], [], "-", color=plan.COLORS["tree_b"], lw=0.8, alpha=0.85, zorder=3)[0]
+    (path_ln,) = ax.plot([], [], "-", color=plan.COLORS["path"], lw=2.4, zorder=5)
+    leg = ax.get_legend()
+    if leg is not None:
+        leg.remove()
+
+    def edges_to_lines(edges):
+        xs, ys = [], []
+        for a, b in edges:
+            xs.extend([a[0], b[0], np.nan])
+            ys.extend([a[1], b[1], np.nan])
+        return xs, ys
+
+    snapshots: list[tuple] = []
+
+    def on_progress(edges_a, edges_b, path):
+        snapshots.append(
+            (list(edges_a), list(edges_b) if edges_b else [], None if path is None else path.copy())
+        )
+
+    result = rrt_connect(
+        world,
+        plan.START,
+        plan.GOAL,
+        step=0.22,
+        max_iter=3000,
+        seed=1,
+        on_progress=on_progress,
+        progress_every=1,
+    )
+
+    frames: list[Image.Image] = []
+    stride = max(1, len(snapshots) // 55) if snapshots else 1
+    for fr in snapshots[::stride]:
+        ea, eb, path = fr
+        xs, ys = edges_to_lines(ea)
+        tree_a_ln.set_data(xs, ys)
+        xs2, ys2 = edges_to_lines(eb)
+        tree_b_ln.set_data(xs2, ys2)
+        if path is not None and len(path):
+            path_ln.set_data(path[:, 0], path[:, 1])
+        frames.append(_fig_to_pil(fig))
+    if result.success:
+        path_ln.set_data(result.path[:, 0], result.path[:, 1])
+        frames.append(_fig_to_pil(fig))
+
+    _save_gif(frames, OUT_DIR / "readme_planning_rrt_connect.gif")
+    plt.close(fig)
+
+
+def gif_hovercraft_kinodynamic_rrt() -> None:
+    set_seed(0)
+    from matplotlib.patches import Circle, Polygon, Rectangle
+
+    plant = Hovercraft(dt=0.05, radius=0.32)
+    snapshots: list = []
+
+    def on_progress(edges, path_xy):
+        snapshots.append((list(edges), None if path_xy is None else np.asarray(path_xy)))
+
+    result = kinodynamic_rrt(
+        plant,
+        hov.MAZE,
+        max_iter=8000,
+        goal_bias=0.15,
+        seg_time=(0.35, 1.0),
+        goal_vel=0.5,
+        seed=0,
+        on_progress=on_progress,
+        progress_every=8,
+    )
+
+    fig, ax = plt.subplots(figsize=(5.2, 3.6))
+    fig.suptitle("Hovercraft kinodynamic RRT", fontsize=12)
+    hov._draw_maze(ax, Rectangle, Circle)
+    ax.set_xticks([])
+    ax.set_yticks([])
+    ax.set_xlabel("")
+    ax.set_ylabel("")
+    (tree_ln,) = ax.plot([], [], "-", color="#5b9bd5", lw=0.6, alpha=0.55, zorder=3)
+    (path_ln,) = ax.plot([], [], "-", color="#2e8b57", lw=2.2, zorder=4)
+    craft = Polygon(
+        hov._craft_polygon(hov.MAZE.start[0], hov.MAZE.start[1], hov.MAZE.start[2]),
+        closed=True,
+        facecolor="#3498db",
+        edgecolor="#1a5276",
+        lw=1.2,
+        zorder=6,
+        alpha=0.95,
+    )
+    ax.add_patch(craft)
+    leg = ax.get_legend()
+    if leg is not None:
+        leg.remove()
+
+    frames: list[Image.Image] = []
+    stride = max(1, len(snapshots) // 40) if snapshots else 1
+    for edges, path_xy in snapshots[::stride]:
+        xs, ys = hov._edges_xy(edges)
+        tree_ln.set_data(xs, ys)
+        if path_xy is not None and len(path_xy):
+            path_ln.set_data(path_xy[:, 0], path_xy[:, 1])
+        frames.append(_fig_to_pil(fig))
+
+    if result.success:
+        ps = result.path_states
+        xs, ys = hov._edges_xy(result.edges)
+        tree_ln.set_data(xs, ys)
+        step = max(1, len(ps) // 45)
+        for k in range(0, len(ps), step):
+            s = ps[k]
+            path_ln.set_data(ps[: k + 1, 0], ps[: k + 1, 1])
+            craft.set_xy(hov._craft_polygon(float(s[0]), float(s[1]), float(s[2])))
+            frames.append(_fig_to_pil(fig))
+        craft.set_xy(hov._craft_polygon(float(ps[-1, 0]), float(ps[-1, 1]), float(ps[-1, 2])))
+        path_ln.set_data(ps[:, 0], ps[:, 1])
+        frames.append(_fig_to_pil(fig))
+
+    _save_gif(frames, OUT_DIR / "readme_hovercraft_kinodynamic_rrt.gif")
+    plt.close(fig)
+
+
 def main() -> int:
     print("Rendering README GIFs (animation only)…")
     gif_altitude_pid()
     gif_cartpole()
     gif_double_cartpole()
     gif_unicycle_compare()
+    gif_planning_astar()
+    gif_planning_rrt_connect()
+    gif_hovercraft_kinodynamic_rrt()
     print("done")
     return 0
 
